@@ -199,8 +199,10 @@
     width:var(--wish-w, clamp(190px, min(74vw, 37svh), 336px));
     opacity:0; pointer-events:none;
     transform:translate(-50%, -50%);
+    transition:top .44s cubic-bezier(.22,.61,.36,1);
     will-change:transform, opacity;
   }
+  .wish.is-placing{transition:none !important;}
   .wish.is-floating{animation:wishFloat 4.6s cubic-bezier(.22,.61,.36,1) both;}
   .wish-card{
     position:relative;
@@ -245,6 +247,10 @@
     letter-spacing:.18em; text-transform:uppercase; text-indent:.18em;
     color:rgba(255,214,162,.62);
   }
+
+  .wish.is-dodged .wish-mark{margin-bottom:2px;}
+  .wish.is-dodged .wish-text{line-height:1.17;}
+  .wish.is-dodged .wish-count{margin-top:3px;}
 
   @keyframes wishFloat{
     0%{opacity:0; transform:translate(-50%, -50%) translateY(var(--wish-start, 26px)) scale(.86);}
@@ -2410,7 +2416,9 @@
     var R = 250 * s;
     var vw = window.innerWidth, vh = window.innerHeight;
     var compact = vh <= 560 && vw > vh;
+    var stuck = !compact && globeSvg.classList.contains('is-stuck');
     var w, fs, px, pt, pb, lift, start, yA;
+    el.classList.toggle('is-dodged', stuck);
 
     if (compact) {
       /* Низкий альбомный экран: шар маленький, поэтому открытка — компактная
@@ -2427,6 +2435,11 @@
       px = Math.max(12, Math.min(24, R * 0.085));
       pt = Math.max(8, Math.min(15, R * 0.052));
       pb = Math.max(7, Math.min(12, R * 0.04));
+      if (stuck && R < 135) {
+        /* Совсем маленькое стекло: под ногами Деда Мороза открытке нужно
+           быть чуть компактнее, чтобы не выходить за кайму шара. */
+        fs = 11.8; px = 10.5; pt = 6.5; pb = 5.5;
+      }
       lift = Math.max(4, R * 0.03);
       start = Math.max(12, R * 0.07);
     }
@@ -2449,6 +2462,12 @@
       var d = Math.min(R * 0.46, halfChord - h / 2 - lift);
       d = Math.max(d, -R * 0.12);
       yA = 370 - d / s;
+
+      /* Если Дед Мороз застрял в трубе, открытка плавно опускается ниже
+         его ног, чтобы не закрывать их. */
+      if (stuck) {
+        yA = 349 + (h / s) / 2;
+      }
     }
     var pt2 = globeSvg.createSVGPoint();
     pt2.x = 360; pt2.y = yA;
@@ -2463,7 +2482,7 @@
     if (wishTimer) { clearTimeout(wishTimer); wishTimer = 0; }
 
     var el = document.createElement('div');
-    el.className = 'wish';
+    el.className = 'wish is-placing';
     var card = document.createElement('div');
     card.className = 'wish-card';
     var mark = document.createElement('span');
@@ -2483,6 +2502,11 @@
     placeWish(el);
     void el.offsetWidth;
     el.classList.add('is-floating');
+    /* Снимаем запрет перехода только после того, как новый top отрисован:
+       иначе карточка при рождении «уезжала» бы из старой точки. */
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { el.classList.remove('is-placing'); });
+    });
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(function () {
         if (currentWishEl === el) placeWish(el);
@@ -2608,6 +2632,7 @@
     removeFallEl();
     globeSvg.classList.add('is-stuck');
     santaState = 'stuck';
+    if (currentWishEl) placeWish(currentWishEl);
     santaFlight.setAttribute('aria-label', 'Дед Мороз застрял в печной трубе');
     santaFlight.title = 'Дед Мороз застрял в трубе — ноги торчат кверху';
     live.textContent = 'Дед Мороз кувырком свалился в печную трубу — ноги торчат кверху!';
@@ -2621,6 +2646,7 @@
     removeFallEl();
     globeSvg.classList.remove('is-stuck');
     santaState = 'flying';
+    if (currentWishEl) placeWish(currentWishEl);
     santaFlight.classList.remove('is-hit');
     santaFlight.setAttribute('aria-disabled', 'false');
     santaFlight.setAttribute('aria-label', 'Сбить Деда Мороза в печную трубу');
